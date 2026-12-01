@@ -1,0 +1,57 @@
+version: 1
+project:
+  root: .
+  package_file: package.yml
+  build_config: lzc-build.yml
+  output: dist/lune.lpk
+  target_arch: amd64
+update:
+  strategy: publish
+  allow_downgrade: false
+  version_source:
+    type: git
+build:
+  toolchains:
+    - kind: docker
+  run_buildscript: false
+release:
+  github_repository: ca-x/lune
+  use_github_release_notes: true
+  store_changelog_format: plain
+  changelog_template: '{{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}月白 {{.Version}}{{end}}'
+stores:
+  private:
+    enabled: true
+    skip_if_version_exists: true
+    resolve_by_name: false
+    name: 月白
+    summary: 将自己的片源、直播和 Emby 片库接入微服，在手机和电脑上接着看。
+  official:
+    enabled: true
+    create_if_missing: true
+    skip_if_version_exists: true
+    changelog_locales: [zh, en]
+    retry:
+      enabled: true
+      max_attempts: 6
+      max_upload_timeout: 600s
+    application:
+      language: zh
+      name: 月白
+      brief: 在微服上汇集自己的片源与直播，跨设备同步收藏和观看进度。
+      description: |
+        在站点管理中添加自己的苹果 CMS 影视源、M3U 直播列表或导入订阅，在片库中浏览、跨源搜索、选集和切换播放源。已有 Emby 服务器的用户也可连接自己的片库。
+        在手机上收藏影片，回到电脑可使用同一个月白账号接着看。家庭成员各自保留收藏和历史，站长可以管理账号、片源和加密备份。
+        首次用安装时设置的站长凭据登录并添加片源。截图展示使用 NASA 公开影像制作的本地演示片库。片源由用户自行配置。
+      keywords: 影视,片库,播放器,直播,Emby,M3U,自托管
+      source: https://github.com/ca-x/lune
+      source_author: ca-x
+      support_pc: true
+      support_mobile: true
+      screenshot_pc_files:
+        - screenshots/desktop-library.png
+        - screenshots/desktop-player.png
+      screenshot_mobile_files:
+        - screenshots/mobile-library.png
+        - screenshots/mobile-player.png
+        - screenshots/mobile-favorites.png

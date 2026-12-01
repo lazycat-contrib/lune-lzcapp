@@ -1,0 +1,74 @@
+name: Publish LUNE for LazyCat
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: lune-lazycat-publish
+  cancel-in-progress: false
+jobs:
+  verify-runtime:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check tag, package and reviewed upstream image pin
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version: //p' package.yml)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          image=$(cat runtime/Dockerfile)
+          prefix="FROM ghcr.io/ca-x/lune:$version@sha256:"
+          [[ "$image" == "$prefix"* && "${image#"$prefix"}" =~ ^[0-9a-f]{64}$ ]]
+  publish:
+    needs: verify-runtime
+    uses: ca-x/lazycat-github-action/.github/workflows/lazycat.yml@v1
+    with:
+      config: .github/lazycat-action.yml
+      operation: auto
+      toolchains: docker
+      versioned-release-asset: true
+      keep-alive: false
+    secrets:
+      LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+      APPSTORE_URL: ${{ secrets.APPSTORE_URL }}
+      APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+      PRIVATE_STORE_GROUP_CODES: ${{ secrets.PRIVATE_STORE_GROUP_CODES }}
+  verify-stores:
+    name: Verify both store submissions
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Verify the public download and both store receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOWNLOAD_URL: ${{ needs.publish.outputs.download-url }}
+          STORE_RESULTS: ${{ needs.publish.outputs.store-results }}
+        run: |
+          set -euo pipefail
+          package=community.lazycat.app.lune
+          tag=$GITHUB_REF_NAME
+          version=${tag#v}
+          asset="$package-$tag.lpk"
+          expected_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset"
+          [[ "$DOWNLOAD_URL" == "$expected_url" ]]
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+            jq -er --arg tag "$tag" --arg url "$expected_url" --arg name "$asset" '
+              select(.tag_name == $tag and .draft == false) | .assets[] |
+              select(.name == $name and .browser_download_url == $url) | .digest')
+          sha=${digest#sha256:}
+          [[ "$digest" == "sha256:$sha" && "$sha" =~ ^[0-9a-f]{64}$ ]]
+          curl --proto '=https' --fail --location --silent --show-error --retry 3 \
+            --output "$RUNNER_TEMP/$asset" "$expected_url"
+          printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$asset" | sha256sum --check
+          jq -e --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
+            def verified: (.published == true or .skipReason == "version-already-online") and
+              .packageId == $pkg and .version == $v and .sha256 == $sha;
+            (.private | verified and .downloadUrl == $url) and (.official | verified)
+          ' <<< "$STORE_RESULTS"
+          printf 'Verified %s SHA256 %s against both store receipts.\n' "$asset" "$sha" >> "$GITHUB_STEP_SUMMARY"

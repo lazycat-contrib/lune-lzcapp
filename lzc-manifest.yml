@@ -1,0 +1,119 @@
+application:
+  subdomain: lune
+  background_task: true
+  upstreams:
+    - location: /
+      backend: http://lune:3000/
+  injects:
+    - id: remember-login-request
+      on: request
+      when: ["/api/login"]
+      auth_required: true
+      do: |
+        if (ctx.request.method !== 'POST' || !ctx.safe_uid) return;
+        try {
+          const login = ctx.body.getJSON();
+          if (typeof login.username === 'string' && typeof login.password === 'string') {
+            ctx.flow.set('lune.login', {user: login.username, secret: login.password});
+          }
+        } catch { return; }
+    - id: remember-login-response
+      on: response
+      when: ["/api/login"]
+      auth_required: true
+      do: |
+        const login = ctx.flow.get('lune.login');
+        if (ctx.safe_uid && ctx.status === 200 && login) {
+          ctx.persist.set('lune.user', login.user);
+          ctx.persist.set('lune.secret', login.secret);
+        }
+    - id: clear-login-after-rotation
+      on: response
+      when: ["/api/change-password", "/api/logout"]
+      auth_required: true
+      do: |
+        if (ctx.safe_uid && ctx.request.method === 'POST' && ctx.status === 200) {
+          ctx.persist.del('lune.user');
+          ctx.persist.del('lune.secret');
+        }
+    - id: fill-personal-login
+      on: browser
+      auth_required: true
+      when: ["/", "/login", "/source-browser", "/search", "/play", "/favorites", "/history", "/play-stats", "/live", "/douban", "/discover", "/watch-room", "/emby", "/tvbox", "/admin"]
+      do:
+        - src: builtin://simple-inject-password
+          params:
+            user: { $persist: lune.user }
+            password: { $persist: lune.secret }
+            formSelector: '.auth-form form'
+            userSelector: 'input[name="username"]'
+            passwordSelector: 'input[autocomplete="current-password"]'
+            submitSelector: 'button[type="submit"]'
+            autoSubmit: false
+    - id: lune-file-picker
+      on: browser
+      auth_required: true
+      when: ["/*"]
+      do:
+        - src: file:///lzcapp/pkg/content/lazycat-injects/lzc-file-chooser-inject.js
+          params:
+            fileBridgeRoot: /__lazycat_file_bridge
+    - id: lune-file-bridge
+      on: request
+      auth_required: true
+      when: ["/__lazycat_file_bridge/*"]
+      do: |
+        const prefix = "/__lazycat_file_bridge/";
+        const path = ctx.request.path;
+        const domain = "{{ .S.AppDomain }}";
+        const box = /^lune\.([a-z0-9-]+\.heiyu\.space)$/i.exec(domain);
+        const origin = ctx.headers.get("Origin");
+        const site = ctx.headers.get("Sec-Fetch-Site");
+        if (!ctx.safe_uid || !box || (site !== "same-origin" && origin !== "https://" + domain)) {
+          ctx.response.send(403, "Open the file picker from LUNE.");
+          return;
+        }
+        if (!["GET", "HEAD", "PUT"].includes(ctx.request.method)) {
+          ctx.response.send(405, "Unsupported file operation.");
+          return;
+        }
+        const invalidSegment = segment => {
+          for (let depth = 0; depth < 4; depth++) {
+            const decoded = segment.replace(/%(25|2e|2f|5c|00)/gi,
+              (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+            if (decoded === segment) return segment === "." || segment === ".." || /[\/\\\0]/.test(segment);
+            segment = decoded;
+          }
+          return true;
+        };
+        if (!path.startsWith(prefix) || path.slice(prefix.length).split("/").some(invalidSegment)) {
+          ctx.response.send(400, "Invalid file path.");
+          return;
+        }
+        const cookies = String(ctx.headers.get("Cookie") || "").split(";")
+          .map(part => part.trim()).filter(part => part && !part.startsWith("user_auth=") && !part.startsWith("__Host-lune-federation="));
+        ctx.headers.del("Cookie");
+        if (cookies.length) ctx.headers.set("Cookie", cookies.join("; "));
+        ctx.headers.del("Authorization");
+        ctx.headers.del("Origin");
+        ctx.headers.del("Referer");
+        ctx.proxy.to("https://file." + box[1], {
+          path: "/files/home/" + path.slice(prefix.length),
+          query: "", use_target_host: true, timeout_ms: 120000, on_fail: "error"
+        });
+services:
+  lune:
+    image: embed:lune
+    run_as: "65532:65532"
+    binds:
+      - /lzcapp/var:/app/data
+    environment:
+      - DATA_DIR=/app/data
+      - PORT=3000
+      - SITE_BASE=https://{{ .S.AppDomain }}
+      - "USERNAME={{ .U.owner_name | quote | trimPrefix (printf `%c` 34) | trimSuffix (printf `%c` 34) }}"
+      - "PASSWORD={{ .U.owner_secret | quote | trimPrefix (printf `%c` 34) | trimSuffix (printf `%c` 34) }}"
+usage: |
+  首次使用部署时设置的站长账号登录。点开账户菜单，在「站点管理 → 站点配置」导入自己的影视源或直播订阅，保存后返回片库。
+  家庭成员可在登录页创建各自的月白账号。收藏与观看记录跟随月白账号。微服按懒猫用户记住成功登录的凭据，主动退出后会清除。
+  站长可在「备份与恢复」设置独立的备份密码并导出加密快照。请将备份文件和密码分别保存。

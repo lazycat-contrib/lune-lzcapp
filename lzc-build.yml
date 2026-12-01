@@ -1,0 +1,10 @@
+manifest: lzc-manifest.yml
+deploy_params: lzc-deploy-params.yml
+icon: icon.png
+contentdir: content
+pkgout: dist
+images:
+  lune:
+    dockerfile: runtime/Dockerfile
+    context: runtime
+    builder: local
