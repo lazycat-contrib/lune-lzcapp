@@ -18,7 +18,12 @@ release:
   github_repository: ca-x/lune
   use_github_release_notes: true
   store_changelog_format: plain
-  changelog_template: '{{if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}月白 {{.Version}}{{end}}'
+  changelog_template: |-
+    {{if eq .Version "0.1.0" -}}
+    月白 0.1.0 首次登陆懒猫微服。用安装时设置的站长账号登录，添加自己的影视源、M3U 直播或 Emby 片库。在手机、平板和电脑上使用同一账号，可同步收藏和观看进度。
+
+    LUNE 0.1.0 is now available for LazyCat. Sign in with the owner account you set up during installation and connect your media sources, M3U playlists or Emby library. Sign in on another device to access your favorites and resume playback.
+    {{- else if .ReleaseNotes}}{{.ReleaseNotes}}{{else}}{{.Name}} {{.Version}}{{end}}
 stores:
   private:
     enabled: true
