@@ -1,4 +1,4 @@
-name: Publish LUNE for LazyCat
+name: Publish LUNE to the Miao store
 on:
   push:
     tags: ["v*"]
@@ -15,6 +15,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - name: Check that Miao is the only enabled store
+        run: |
+          set -euo pipefail
+          yq -o=json '.stores' .github/lazycat-action.yml |
+            jq -e '.private.enabled == true and .official.enabled == false'
       - name: Check tag, package and reviewed upstream image pin
         run: |
           set -euo pipefail
@@ -33,18 +38,16 @@ jobs:
       versioned-release-asset: true
       keep-alive: false
     secrets:
-      LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
       APPSTORE_URL: ${{ secrets.APPSTORE_URL }}
       APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
-      PRIVATE_STORE_GROUP_CODES: ${{ secrets.PRIVATE_STORE_GROUP_CODES }}
-  verify-stores:
-    name: Verify both store submissions
+  verify-miao:
+    name: Verify the Miao store publication
     needs: publish
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
-      - name: Verify the public download and both store receipts
+      - name: Verify the Release download, Miao receipt and public Miao listing
         env:
           GH_TOKEN: ${{ github.token }}
           DOWNLOAD_URL: ${{ needs.publish.outputs.download-url }}
@@ -66,9 +69,21 @@ jobs:
           curl --proto '=https' --fail --location --silent --show-error --retry 3 \
             --output "$RUNNER_TEMP/$asset" "$expected_url"
           printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$asset" | sha256sum --check
-          jq -e --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
-            def verified: (.published == true or .skipReason == "version-already-online") and
-              .packageId == $pkg and .version == $v and .sha256 == $sha;
-            (.private | verified and .downloadUrl == $url) and (.official | verified)
+          jq --exit-status --slurp --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
+            length == 1 and (.[0] | keys == ["private"] and (.private |
+              (.published == true or (.skipped == true and .skipReason == "version-already-online")) and
+              .packageId == $pkg and .version == $v and .sha256 == $sha and .downloadUrl == $url))
           ' <<< "$STORE_RESULTS"
-          printf 'Verified %s SHA256 %s against both store receipts.\n' "$asset" "$sha" >> "$GITHUB_STEP_SUMMARY"
+          listing="https://apps.pushcat.eu.org/api/v1/packages/$package/latest-version"
+          for delay in 0 2 5 10 20; do
+            sleep "$delay"
+            if curl --proto '=https' --fail --silent --show-error --max-time 20 "$listing" |
+              jq --exit-status --slurp --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
+                length == 1 and (.[0] | .packageId == $pkg and
+                  (.latestVersion | .version == $v and .downloadUrl == $url and .sha256 == $sha))'; then
+              printf 'Verified %s SHA256 %s against the Miao receipt and public listing.\n' "$asset" "$sha" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo 'The public Miao listing did not confirm the expected Release asset.' >&2
+          exit 1
