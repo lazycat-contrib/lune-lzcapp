@@ -1,0 +1,33 @@
+name: Read official store review status
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Read the developer application and its pending version
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          package=community.lazycat.app.lune
+          base=https://appstore.api.lazycat.cloud/sdk/v3/developer/app
+          get() {
+            curl -qfsS --proto '=https' --retry 2 --max-time 30 \
+              --header "X-API-Token: $LZC_API_TOKEN" "$1" |
+              jq -e 'if has("code") then select(.code == 0) | .data else . end'
+          }
+          app=$(get "$base/list?seek=$package&sort=-id&size=100&page=0" |
+            jq -ec --arg package "$package" '
+              [(.items // .data.items)[] | select(.package == $package)] |
+              select(length == 1) | first | {id, package, waiting_review_id}')
+          version=null
+          if jq -e '(.waiting_review_id // 0) > 0' <<< "$app" >/dev/null; then
+            version=$(get "$base/$package/review/waiting" | jq -ec '.version.name | strings | select(length > 0)')
+          fi
+          jq -c --argjson version "$version" '. + {pending_version: $version}' <<< "$app" | tee -a "$GITHUB_STEP_SUMMARY"
