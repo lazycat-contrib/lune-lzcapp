@@ -70,7 +70,7 @@ services:
       - LUNE_OIDC_ISSUER=${LAZYCAT_AUTH_OIDC_ISSUER_URI}
       - LUNE_OIDC_CLIENT_ID=${LAZYCAT_AUTH_OIDC_CLIENT_ID}
       - LUNE_OIDC_CLIENT_SECRET=${LAZYCAT_AUTH_OIDC_CLIENT_SECRET}
-      - LUNE_OIDC_AUTO_LOGIN=true
+      - LUNE_OIDC_AUTO_LOGIN=false
       - KVROCKS_URL=redis://:{{ printf "%x" (stable_secret "lune-kvrocks") }}@lune-kvrocks:6666/0
       - "USERNAME={{ .U.owner_name | quote | trimPrefix (printf `%c` 34) | trimSuffix (printf `%c` 34) }}"
       - "PASSWORD={{ .U.owner_secret | quote | trimPrefix (printf `%c` 34) | trimSuffix (printf `%c` 34) }}"
@@ -83,5 +83,5 @@ services:
       - KVROCKS_AUTH={{ printf "%x" (stable_secret "lune-kvrocks") }}
     entrypoint: /bin/sh /lzcapp/pkg/content/start-kvrocks.sh
 usage: |
-  从微服打开月白，使用当前懒猫账号自动登录。全新站点上，首个完成联邦登录的用户成为委派管理员，后续新成员按站点注册策略加入。
+  从微服打开月白，在登录页面选择「使用懒猫微服登录」开始授权。全新站点上，首个完成联邦登录的用户成为委派管理员，后续新成员按站点注册策略加入。
   本地账号请访问 /login?method=local。部署站长使用安装向导设置的用户名和密码恢复访问，管理站点和加密备份。已有普通账号可先用密码登录，再在账号设置中绑定懒猫身份，以继续使用原有收藏和观看记录。

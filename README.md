@@ -6,9 +6,9 @@
 
 ## 首次使用
 
-包 ID 为 `community.lazycat.app.lune`。从 0.2.0 起支持懒猫自动登录，从 0.1.0 升级会沿用原有账号和片库。[喵喵商店版本信息](https://apps.pushcat.eu.org/api/v1/packages/community.lazycat.app.lune/latest-version)
+包 ID 为 `community.lazycat.app.lune`。支持懒猫 OIDC 登录，从 0.1.0 升级会沿用原有账号和片库。[喵喵商店版本信息](https://apps.pushcat.eu.org/api/v1/packages/community.lazycat.app.lune/latest-version)
 
-1. 安装时保存本地站长用户名和随机密码。微服在部署时提供当前应用的 OIDC client ID、secret 和 issuer，打开月白即使用当前懒猫身份登录。
+1. 安装时保存本地站长用户名和随机密码。微服在部署时提供当前应用的 OIDC client ID、secret 和 issuer，打开月白后，选择「使用懒猫微服登录」开始授权。
 2. 对于全新站点，首个成功验证的联邦用户获得委派管理员权限，后续新用户遵循站点的注册和邀请码设置。收藏和观看记录归各自账号所有。
 3. 已有本地账号的成员应先打开 `/login?method=local` 用密码登录，再在账号设置中绑定或解除懒猫身份。部署站长使用同一入口恢复访问，并保有站长专属权限。进入「站点管理 → 站点配置」可以添加片源或 M3U 地址。
 
