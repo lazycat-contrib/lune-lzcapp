@@ -23,7 +23,7 @@ jobs:
           yq -o=json '.stores' .github/lazycat-action.yml |
             jq -e '.private.enabled == true and .official.enabled == false'
           yq -o=json '.stores.official' .github/lazycat-official.yml |
-            jq -e '.enabled == true and .create_if_missing == false and .continue_if_newer_version == false'
+            jq -e '.enabled == true and .create_if_missing == true and .continue_if_newer_version == false and (.application.screenshot_pc_files | length) >= 2 and (.application.screenshot_mobile_files | length) >= 3'
       - name: Check tag, package and pinned LUNE and Kvrocks images
         run: |
           set -euo pipefail

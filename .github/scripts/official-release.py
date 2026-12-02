@@ -35,19 +35,35 @@ def get_optional(url, headers=()):
     return json.loads(body)
 
 
-def waiting_review():
+def developer_headers():
     token = os.environ['LZC_API_TOKEN']
     require(token.strip() and '\n' not in token, 'Missing or invalid developer API token')
+    return [f'X-API-Token: {token}']
+
+
+def application_exists():
+    response = get_optional('https://appstore.api.lazycat.cloud/sdk/v3/developer/app/check/exist?package=' + PACKAGE,
+                            developer_headers())
+    require(isinstance(response, dict), 'Application existence check returned no record')
+    if 'errorCode' in response:
+        require(type(response['errorCode']) is int and response['errorCode'] == 0, 'Developer API existence check failed')
+    data = response.get('data', response)
+    require(isinstance(data, dict) and type(data.get('exist')) is bool, 'Expected explicit developer existence flag')
+    return data['exist']
+
+
+def waiting_review():
     response = get_optional(f'https://appstore.api.lazycat.cloud/sdk/v3/developer/app/{PACKAGE}/review/waiting',
-                            [f'X-API-Token: {token}'])
+                            developer_headers())
     if response is None:
         return None
     data = response['data']
-    require(type(response['errorCode']) is int and response['errorCode'] == 0 and data['app_id'] == APP_ID
+    require(type(response['errorCode']) is int and response['errorCode'] == 0 and type(data['app_id']) is int and data['app_id'] > 0
+            and data['version'].get('package', PACKAGE if data['app_id'] == APP_ID else None) == PACKAGE
             and type(data['id']) is int and data['id'] > 0, 'Unexpected application or review ID')
     version = data['version']['name']
     require(isinstance(version, str) and re.fullmatch(r'[0-9A-Za-z.\-+]+', version), 'Invalid waiting version')
-    result = {'review_id': data['id'], 'pending_version': version}
+    result = {'application_id': data['app_id'], 'review_id': data['id'], 'pending_version': version}
     sha = data['version'].get('pkg_hash')
     if sha:
         require(re.fullmatch(r'[0-9a-fA-F]{64}', sha), 'Invalid pending package hash')
@@ -60,10 +76,10 @@ def public_release():
     if app is None:
         return None
     version = app['version']
-    require(app['id'] == APP_ID and app['package'] == version['package'] == PACKAGE
-            and version['app_id'] == APP_ID and re.fullmatch(STABLE, version['name'])
+    require(type(app['id']) is int and app['id'] > 0 and app['package'] == version['package'] == PACKAGE
+            and version['app_id'] == app['id'] and re.fullmatch(STABLE, version['name'])
             and re.fullmatch(r'[0-9a-fA-F]{64}', version['pkg_hash']), 'Unexpected public app identity, version or hash')
-    return {'version': version['name'], 'digest': 'sha256:' + version['pkg_hash'].lower()}
+    return {'application_id': app['id'], 'version': version['name'], 'digest': 'sha256:' + version['pkg_hash'].lower()}
 
 
 def latest():
@@ -133,8 +149,14 @@ def summary(data):
 
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('review', 'inspect', 'record'))
+    parser.add_argument('operation', choices=('review', 'inspect', 'record', 'exists'))
     args = parser.parse_args()
+    if args.operation == 'exists':
+        exists = application_exists()
+        summary({'package': PACKAGE, 'developer_application_exists': exists})
+        with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:
+            print('exists=' + str(exists).lower(), file=output)
+        return
     if args.operation == 'record':
         tag, commit, digest = (os.environ[key] for key in ('TAG', 'COMMIT', 'DIGEST'))
         require(re.fullmatch('v' + STABLE, tag) and re.fullmatch(r'[0-9a-f]{40}', commit)
@@ -144,7 +166,7 @@ def run():
         return
     review = waiting_review()
     if args.operation == 'review':
-        summary({'package': PACKAGE, 'application_id': APP_ID, 'pending_version': None, **(review or {})})
+        summary({'package': PACKAGE, 'historical_application_id': APP_ID, 'pending_version': None, **(review or {})})
         return
     tag, commit, digest = latest()
     if os.getenv('REQUESTED_TAG') == tag and 'EXPECTED_COMMIT' in os.environ:
@@ -162,7 +184,8 @@ def run():
     if state == 'in-review' and not recorded and tag != 'v0.1.0':
         record(tag, commit, digest)
         recorded = True
-    summary({'package': PACKAGE, 'application_id': APP_ID, 'latest': tag, 'sha256': digest,
+    summary({'package': PACKAGE, 'historical_application_id': APP_ID, 'online_application_id': public['application_id'] if public else None,
+             'latest': tag, 'sha256': digest,
              'online_version': online, 'online_digest': public['digest'] if public else None,
              'receipt': recorded, 'state': state, **(review or {})})
     if 'GITHUB_OUTPUT' in os.environ:

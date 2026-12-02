@@ -9,7 +9,7 @@ release:
 stores:
   official:
     enabled: true
-    create_if_missing: false
+    create_if_missing: true
     continue_if_newer_version: false
     skip_if_version_exists: true
     changelog_locales: [zh, en]
@@ -17,3 +17,23 @@ stores:
       enabled: true
       max_attempts: 6
       max_upload_timeout: 600s
+    application:
+      language: zh
+      name: 月白
+      brief: 在微服上汇集自己的片源与直播，跨设备同步收藏和观看进度。
+      description: |
+        在站点管理中添加自己的苹果 CMS 影视源、M3U 直播列表或导入订阅，在片库中浏览、跨源搜索、选集和切换播放源。已有 Emby 服务器的用户也可连接自己的片库。
+        在手机上收藏影片，回到电脑可使用同一个月白账号接着看。家庭成员各自保留收藏和历史，站长可以管理账号、片源和加密备份。
+        从微服打开即可使用懒猫账号登录。已有成员可用本地密码登录后绑定懒猫身份。站长保留独立密码入口，可添加片源、配置 SMB 或 WebDAV 片库，并将加密备份存入 WebDAV 或 S3。截图展示使用 NASA 公开影像制作的本地演示片库。片源由用户自行配置。
+      keywords: 影视,片库,播放器,直播,Emby,M3U,自托管
+      source: https://github.com/ca-x/lune
+      source_author: ca-x
+      support_pc: true
+      support_mobile: true
+      screenshot_pc_files:
+        - screenshots/desktop-library.png
+        - screenshots/desktop-player.png
+      screenshot_mobile_files:
+        - screenshots/mobile-library.png
+        - screenshots/mobile-player.png
+        - screenshots/mobile-favorites.png

@@ -31,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           persist-credentials: false
       - name: Read latest Release, waiting review, public version and submission receipt
         id: plan
@@ -40,6 +41,8 @@ jobs:
           REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           cp .github/scripts/official-release.py "$RUNNER_TEMP/official-release.py"
+          mkdir -p "$RUNNER_TEMP/official-policy"
+          cp -a .github/lazycat-official.yml screenshots "$RUNNER_TEMP/official-policy/"
           python "$RUNNER_TEMP/official-release.py" inspect
       - uses: actions/checkout@v7
         if: steps.plan.outputs.state == 'ready'
@@ -80,6 +83,25 @@ jobs:
           EXPECTED_COMMIT: ${{ steps.plan.outputs.commit }}
           EXPECTED_DIGEST: ${{ steps.plan.outputs.digest }}
         run: python "$RUNNER_TEMP/official-release.py" inspect
+      - name: Check developer registration for the exact package
+        id: registration
+        if: steps.recheck.outputs.state == 'ready'
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+        run: python "$RUNNER_TEMP/official-release.py" exists
+      - name: Apply approved official metadata and screenshots
+        if: steps.registration.outcome == 'success'
+        env:
+          EXISTS: ${{ steps.registration.outputs.exists }}
+        run: |
+          set -euo pipefail
+          policy="$RUNNER_TEMP/official-policy/lazycat-official.yml"
+          case "$EXISTS" in
+            false) cp "$policy" .github/lazycat-official-run.yml
+                   cp -a "$RUNNER_TEMP/official-policy/screenshots/." screenshots/ ;;
+            true) yq '.stores.official.create_if_missing = false | del(.stores.official.application)' "$policy" > .github/lazycat-official-run.yml ;;
+            *) exit 1 ;;
+          esac
       - name: Submit the verified LPK
         if: steps.recheck.outputs.state == 'ready'
         id: official
@@ -89,7 +111,7 @@ jobs:
           LAZYCAT_GUARD_OFFICIAL_REVIEW: 'true'
         with:
           operation: publish-official
-          config: .github/lazycat-official.yml
+          config: .github/lazycat-official-run.yml
           version: ${{ steps.asset.outputs.version }}
           lpk-path: ${{ steps.asset.outputs.path }}
           sha256: ${{ steps.asset.outputs.sha }}
