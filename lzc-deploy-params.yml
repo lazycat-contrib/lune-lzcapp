@@ -7,7 +7,7 @@ params:
   - id: owner_secret
     type: secret
     name: Site owner password
-    description: Save this value for the first owner login. Changing it revokes the owner's existing sessions.
+    description: Save this value for local owner recovery at /login?method=local. Changing it revokes the owner's existing sessions.
     default_value: "$random(len=32)"
 locales:
   zh:
@@ -16,4 +16,4 @@ locales:
       description: 用此账号管理片源、成员和备份。
     owner_secret:
       name: 站长密码
-      description: 请在安装时记下此密码，用于站长首次登录。重新部署时更改此项会使站长的旧会话失效。
+      description: 请在安装时记下此密码，用于在 /login?method=local 恢复站长登录。重新部署时更改此项会使站长的旧会话失效。

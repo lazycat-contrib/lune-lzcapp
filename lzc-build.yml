@@ -8,3 +8,7 @@ images:
     dockerfile: runtime/Dockerfile
     context: runtime
     builder: local
+  kvrocks:
+    dockerfile: cache/Dockerfile
+    context: cache
+    builder: local

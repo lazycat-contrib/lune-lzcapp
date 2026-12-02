@@ -1,0 +1,130 @@
+name: Reconcile the latest LUNE Release with the official store
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      LZC_API_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional expected latest downstream Release tag
+        type: string
+
+permissions:
+  contents: read
+  statuses: write
+concurrency:
+  group: lune-official-submission
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read latest Release, waiting review, public version and submission receipt
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          cp .github/scripts/official-release.py "$RUNNER_TEMP/official-release.py"
+          python "$RUNNER_TEMP/official-release.py" inspect
+      - uses: actions/checkout@v7
+        if: steps.plan.outputs.state == 'ready'
+        with:
+          ref: ${{ steps.plan.outputs.commit }}
+          persist-credentials: false
+      - name: Download the exact public Release asset
+        if: steps.plan.outputs.state == 'ready'
+        id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          DIGEST: ${{ steps.plan.outputs.digest }}
+        run: |
+          set -euo pipefail
+          package=community.lazycat.app.lune
+          version=${TAG#v}
+          [[ "$(yq -r .package package.yml)" == "$package" && "$(yq -r .version package.yml)" == "$version" ]]
+          name="$package-$TAG.lpk"
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir dist
+          sha=${DIGEST#sha256:}
+          printf '%s  %s\n' "$sha" "dist/$name" | sha256sum --check
+          printf 'version=%s\npath=dist/%s\nsha=%s\n' "$version" "$name" "$sha" >> "$GITHUB_OUTPUT"
+          delimiter="notes_$(openssl rand -hex 16)"
+          {
+            echo "changelog<<$delimiter"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -er '.body | select(type == "string" and length > 0)'
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+      - name: Recheck latest Release and queue before upload
+        if: steps.plan.outputs.state == 'ready'
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          REQUESTED_TAG: ${{ steps.plan.outputs.tag }}
+          EXPECTED_COMMIT: ${{ steps.plan.outputs.commit }}
+          EXPECTED_DIGEST: ${{ steps.plan.outputs.digest }}
+        run: python "$RUNNER_TEMP/official-release.py" inspect
+      - name: Submit the verified LPK
+        if: steps.recheck.outputs.state == 'ready'
+        id: official
+        uses: ca-x/lazycat-github-action@v1
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          LAZYCAT_GUARD_OFFICIAL_REVIEW: 'true'
+        with:
+          operation: publish-official
+          config: .github/lazycat-official.yml
+          version: ${{ steps.asset.outputs.version }}
+          lpk-path: ${{ steps.asset.outputs.path }}
+          sha256: ${{ steps.asset.outputs.sha }}
+          changelog: ${{ steps.asset.outputs.changelog }}
+      - name: Verify and retain the official submission receipt
+        if: steps.official.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          DIGEST: ${{ steps.plan.outputs.digest }}
+          PENDING: ${{ steps.official.outputs.official-review-pending }}
+          REVIEW_VERSION: ${{ steps.official.outputs.official-review-version }}
+          RESULTS: ${{ steps.official.outputs.store-results }}
+        run: |
+          set -euo pipefail
+          if [[ "$PENDING" == true ]]; then
+            printf 'Upload paused for review of %s.\n' "$REVIEW_VERSION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          outcome=$(jq -er --arg pkg community.lazycat.app.lune --arg v "${TAG#v}" --arg sha "${DIGEST#sha256:}" '
+            .official | select(.packageId == $pkg and .version == $v and .sha256 == $sha) |
+            if .published == true then "submitted"
+            elif .skipped == true and .skipReason == "version-already-online" and .onlineVersion == $v then "online"
+            elif .skipped == true and .skipReason == "online-version-newer" then "newer-online"
+            else error("Unconfirmed official receipt") end' <<< "$RESULTS")
+          if [[ "$outcome" == submitted ]]; then
+            python "$RUNNER_TEMP/official-release.py" record
+          else
+            printf 'Official catalog result for %s: %s.\n' "$TAG" "$outcome" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Read the official state after the upload attempt
+        if: ${{ !cancelled() && (steps.official.outcome == 'success' || steps.official.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          REQUESTED_TAG: ${{ steps.plan.outputs.tag }}
+        run: python "$RUNNER_TEMP/official-release.py" inspect

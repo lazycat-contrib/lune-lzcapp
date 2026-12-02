@@ -1,0 +1,1 @@
+FROM apache/kvrocks:2.17.0@sha256:d389bf9a7911d243e69b240ee9697cdb83f31ef696a6d1e13fb4aeb6152818df

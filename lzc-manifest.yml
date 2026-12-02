@@ -1,55 +1,11 @@
 application:
   subdomain: lune
+  oidc_redirect_path: /api/auth/oidc/callback/lazycat
   background_task: true
   upstreams:
     - location: /
       backend: http://lune:3000/
   injects:
-    - id: remember-login-request
-      on: request
-      when: ["/api/login"]
-      auth_required: true
-      do: |
-        if (ctx.request.method !== 'POST' || !ctx.safe_uid) return;
-        try {
-          const login = ctx.body.getJSON();
-          if (typeof login.username === 'string' && typeof login.password === 'string') {
-            ctx.flow.set('lune.login', {user: login.username, secret: login.password});
-          }
-        } catch { return; }
-    - id: remember-login-response
-      on: response
-      when: ["/api/login"]
-      auth_required: true
-      do: |
-        const login = ctx.flow.get('lune.login');
-        if (ctx.safe_uid && ctx.status === 200 && login) {
-          ctx.persist.set('lune.user', login.user);
-          ctx.persist.set('lune.secret', login.secret);
-        }
-    - id: clear-login-after-rotation
-      on: response
-      when: ["/api/change-password", "/api/logout"]
-      auth_required: true
-      do: |
-        if (ctx.safe_uid && ctx.request.method === 'POST' && ctx.status === 200) {
-          ctx.persist.del('lune.user');
-          ctx.persist.del('lune.secret');
-        }
-    - id: fill-personal-login
-      on: browser
-      auth_required: true
-      when: ["/", "/login", "/source-browser", "/search", "/play", "/favorites", "/history", "/play-stats", "/live", "/douban", "/discover", "/watch-room", "/emby", "/tvbox", "/admin"]
-      do:
-        - src: builtin://simple-inject-password
-          params:
-            user: { $persist: lune.user }
-            password: { $persist: lune.secret }
-            formSelector: '.auth-form form'
-            userSelector: 'input[name="username"]'
-            passwordSelector: 'input[autocomplete="current-password"]'
-            submitSelector: 'button[type="submit"]'
-            autoSubmit: false
     - id: lune-file-picker
       on: browser
       auth_required: true
@@ -111,9 +67,21 @@ services:
       - DATA_DIR=/app/data
       - PORT=3000
       - SITE_BASE=https://{{ .S.AppDomain }}
+      - LUNE_OIDC_ISSUER=${LAZYCAT_AUTH_OIDC_ISSUER_URI}
+      - LUNE_OIDC_CLIENT_ID=${LAZYCAT_AUTH_OIDC_CLIENT_ID}
+      - LUNE_OIDC_CLIENT_SECRET=${LAZYCAT_AUTH_OIDC_CLIENT_SECRET}
+      - LUNE_OIDC_AUTO_LOGIN=true
+      - KVROCKS_URL=redis://:{{ printf "%x" (stable_secret "lune-kvrocks") }}@lune-kvrocks:6666/0
       - "USERNAME={{ .U.owner_name | quote | trimPrefix (printf `%c` 34) | trimSuffix (printf `%c` 34) }}"
       - "PASSWORD={{ .U.owner_secret | quote | trimPrefix (printf `%c` 34) | trimSuffix (printf `%c` 34) }}"
+  lune-kvrocks:
+    image: embed:kvrocks
+    run_as: "999:999"
+    binds:
+      - /lzcapp/var/kvrocks:/var/lib/kvrocks/data
+    environment:
+      - KVROCKS_AUTH={{ printf "%x" (stable_secret "lune-kvrocks") }}
+    entrypoint: /bin/sh /lzcapp/pkg/content/start-kvrocks.sh
 usage: |
-  首次使用部署时设置的站长账号登录。点开账户菜单，在「站点管理 → 站点配置」导入自己的影视源或直播订阅，保存后返回片库。
-  家庭成员可在登录页创建各自的月白账号。收藏与观看记录跟随月白账号。微服按懒猫用户记住成功登录的凭据，主动退出后会清除。
-  站长可在「备份与恢复」设置独立的备份密码并导出加密快照。请将备份文件和密码分别保存。
+  从微服打开月白，使用当前懒猫账号自动登录。全新站点上，首个完成联邦登录的用户成为委派管理员，后续新成员按站点注册策略加入。
+  本地账号请访问 /login?method=local。部署站长使用安装向导设置的用户名和密码恢复访问，管理站点和加密备份。已有普通账号可先用密码登录，再在账号设置中绑定懒猫身份，以继续使用原有收藏和观看记录。

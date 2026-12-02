@@ -33,5 +33,6 @@ stores:
     resolve_by_name: false
     name: 月白
     summary: 将自己的片源、直播和 Emby 片库接入微服，在手机和电脑上接着看。
+  # The separate official workflow checks pending reviews before submitting this Release asset.
   official:
     enabled: false

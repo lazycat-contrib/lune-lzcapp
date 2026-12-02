@@ -1,4 +1,4 @@
-name: Publish LUNE to the Miao store
+name: Publish LUNE for LazyCat
 on:
   push:
     tags: ["v*"]
@@ -10,44 +10,72 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify-runtime:
+    outputs:
+      changelog: ${{ steps.notes.outputs.changelog }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - name: Check that Miao is the only enabled store
+      - name: Check independent store configurations
         run: |
           set -euo pipefail
           yq -o=json '.stores' .github/lazycat-action.yml |
             jq -e '.private.enabled == true and .official.enabled == false'
-      - name: Check tag, package and reviewed upstream image pin
+          yq -o=json '.stores.official' .github/lazycat-official.yml |
+            jq -e '.enabled == true and .create_if_missing == false and .continue_if_newer_version == false'
+      - name: Check tag, package and pinned LUNE and Kvrocks images
         run: |
           set -euo pipefail
           version=$(sed -n 's/^version: //p' package.yml)
           [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          # The historical 0.1.0 image predates the environment-backed OIDC provider.
+          [[ "$version" != 0.1.0 ]]
           image=$(cat runtime/Dockerfile)
-          prefix="FROM ghcr.io/ca-x/lune:$version@sha256:"
-          [[ "$image" == "$prefix"* && "${image#"$prefix"}" =~ ^[0-9a-f]{64}$ ]]
+          pin='^FROM ghcr\.io/ca-x/lune:([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?)@sha256:([0-9a-f]{64})$'
+          [[ "$image" =~ $pin ]]
+          upstream_version=${BASH_REMATCH[1]}
+          digest=${BASH_REMATCH[3]}
+          [[ "$upstream_version" != 0.1.0 ]]
+          [[ "$digest" != f88def1eb540511535c8b9a567a88e4f60f4bed6b94286b03e014b27e64c40cd ]]
+          [[ "$digest" != eeba3048a5dc08c9c44e95888995d1b6cc34e41b4514a4495aa565c70ec0202a ]]
+          cache=$(cat cache/Dockerfile)
+          [[ "$cache" =~ ^FROM\ apache/kvrocks:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]]
+      - name: Read the matching upstream Release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          if [[ "$(cat runtime/Dockerfile)" == "FROM ghcr.io/ca-x/lune:$version@"* ]]; then
+            gh api "repos/ca-x/lune/releases/tags/$GITHUB_REF_NAME" |
+              jq -er --arg tag "$GITHUB_REF_NAME" 'select(.tag_name == $tag and .draft == false and .prerelease == false) |
+                .body | select(type == "string" and test("[^[:space:]]"))' > "$RUNNER_TEMP/upstream-notes.md"
+            delimiter="notes_$(openssl rand -hex 16)"
+            { echo "changelog<<$delimiter"; cat "$RUNNER_TEMP/upstream-notes.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          fi
   publish:
     needs: verify-runtime
     uses: ca-x/lazycat-github-action/.github/workflows/lazycat.yml@v1
     with:
       config: .github/lazycat-action.yml
       operation: auto
+      changelog: ${{ needs.verify-runtime.outputs.changelog }}
       toolchains: docker
       versioned-release-asset: true
       keep-alive: false
     secrets:
       APPSTORE_URL: ${{ secrets.APPSTORE_URL }}
       APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
-  verify-miao:
-    name: Verify the Miao store publication
+  verify-community:
+    name: Verify community receipt and the public Miao listing
     needs: publish
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
-      - name: Verify the Release download, Miao receipt and public Miao listing
+      - name: Verify the Release download, the community receipt and the public Miao listing
         env:
           GH_TOKEN: ${{ github.token }}
           DOWNLOAD_URL: ${{ needs.publish.outputs.download-url }}
@@ -70,9 +98,10 @@ jobs:
             --output "$RUNNER_TEMP/$asset" "$expected_url"
           printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$asset" | sha256sum --check
           jq --exit-status --slurp --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
-            length == 1 and (.[0] | keys == ["private"] and (.private |
-              (.published == true or (.skipped == true and .skipReason == "version-already-online")) and
-              .packageId == $pkg and .version == $v and .sha256 == $sha and .downloadUrl == $url))
+            def verified: (.published == true or (.skipped == true and .skipReason == "version-already-online")) and
+              .packageId == $pkg and .version == $v and .sha256 == $sha;
+            length == 1 and (.[0] | keys == ["private"] and
+              (.private | verified and .downloadUrl == $url))
           ' <<< "$STORE_RESULTS"
           listing="https://apps.pushcat.eu.org/api/v1/packages/$package/latest-version"
           for delay in 0 2 5 10 20; do
@@ -81,9 +110,19 @@ jobs:
               jq --exit-status --slurp --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
                 length == 1 and (.[0] | .packageId == $pkg and
                   (.latestVersion | .version == $v and .downloadUrl == $url and .sha256 == $sha))'; then
-              printf 'Verified %s SHA256 %s against the Miao receipt and public listing.\n' "$asset" "$sha" >> "$GITHUB_STEP_SUMMARY"
+              printf 'Verified %s SHA256 %s against the community receipt and the public Miao listing.\n' "$asset" "$sha" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
           done
           echo 'The public Miao listing did not confirm the expected Release asset.' >&2
           exit 1
+  official:
+    permissions:
+      contents: read
+      statuses: write
+    needs: publish
+    uses: ./.github/workflows/official-release.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}

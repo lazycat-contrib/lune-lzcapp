@@ -1,0 +1,19 @@
+version: 1
+update:
+  strategy: publish
+  version_source:
+    type: git
+release:
+  cleanup:
+    enabled: false
+stores:
+  official:
+    enabled: true
+    create_if_missing: false
+    continue_if_newer_version: false
+    skip_if_version_exists: true
+    changelog_locales: [zh, en]
+    retry:
+      enabled: true
+      max_attempts: 6
+      max_upload_timeout: 600s
