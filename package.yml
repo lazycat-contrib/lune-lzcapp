@@ -1,11 +1,11 @@
 package: community.lazycat.app.lune
-version: 0.3.13
+version: 0.3.14
 name: 月白
 description: 汇集自己的影视源、直播订阅和 Emby 片库，在手机和电脑之间同步收藏与观看进度。
 min_os_version: 1.6.0
 homepage: https://github.com/ca-x/lune
 author: ca-x
-license: Apache-2.0
+license: LicenseRef-LUNE-Commercial
 locales:
   zh:
     name: 月白

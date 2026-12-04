@@ -8,6 +8,7 @@ project:
 update:
   strategy: publish
   allow_downgrade: false
+  sync_license: false
   version_source:
     type: git
 build:
