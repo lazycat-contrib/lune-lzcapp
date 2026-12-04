@@ -1,0 +1,36 @@
+name: Sync published LUNE releases
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional expected latest upstream Release tag
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: lune-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'lazycat-contrib/lune-lzcapp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Verify the stable upstream release and dispatch its LazyCat build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ inputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 .github/scripts/sync-upstream.py

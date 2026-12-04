@@ -25,9 +25,10 @@ SQLite 数据库位于容器 `/app/data/lune.sqlite3`。`/app/data` 绑定到微
 ## 维护与发布
 
 - 目标为 `linux/amd64`，微服系统最低版本为 1.6.0，以 `65532:65532` 运行服务并映射持久目录属主。
-- 发布前须由负责人确认前端、DDIA 与 Rust 复审通过，并提供已发布的上游版本及 SHA256 摘要。核对 GHCR 后，将 `runtime/Dockerfile` 固定为该版本及摘要，同时核对 `cache/Dockerfile` 的 Apache Kvrocks 版本和 linux/amd64 manifest 摘要，更新 `package.yml`，再推送对应版本标签。标签 `v<版本>` 必须匹配下游包版本。首次 OIDC 发布会拒绝历史 0.1.0 运行镜像。此后可只改 Kvrocks 版本和摘要、递增下游包版本，沿用已评审的 LUNE 镜像。
+- 上游完成验收并公开 GitHub 正式版后，`sync-upstream.yml` 每小时检查一次。它核对上游校验和文件、发行包摘要和 GHCR 双架构镜像摘要，更新 `package.yml` 与 `runtime/Dockerfile`，推送匹配的 `v<版本>` 标签并启动打包。需要立即同步时，可从默认分支运行 **Sync published LUNE releases**。同步使用仓库自带的 GitHub Actions 权限。
+- 单独升级 Kvrocks 时，可更新 `cache/Dockerfile` 的版本和 linux/amd64 镜像摘要，再递增 `package.yml` 的版本并推送匹配标签。该包沿用已经固定的 LUNE 运行镜像。
 - 获准推送新版本标签后，Actions 将 amd64 镜像内嵌到 LPK v2，把版本化 LPK 上传到 GitHub Release。喵喵商店接收该资产的公开地址和 SHA256，单独校验社区回执与公开目录。官方流程只读查询本包审核状态，有任何待审版本即保留原单并延后投递；无待审时下载并验证同一 Release 资产，上传前再次检查审核状态。历史 Release 和下载地址继续保留。
 - 两店分别核对包 ID、版本与 SHA256，喵喵另核对目录下载地址；官方投递后回读审核状态。审核查询可单独运行 `official-review.yml`。`official-release.yml` 每三小时的第 17 分钟（UTC）自动核对下游 latest、官方待审单、官方上架版本和发布提交上的 SHA256 回执。旧单清空后自动续送同一份 LPK。上传前用开发者凭据按准确包名查询建档状态。平台明确返回缺失时，使用默认分支维护的应用资料、两张桌面和三张手机截图申请建档；已有记录直接提交版本。查到本版在审、已有已送回执或公开目录版本相同或更新时，本轮结束。任务摘要区分待提交、已送审和已上架，也可在默认分支立即手动复核。社区任务使用 `APPSTORE_URL` 和 `APPSTORE_TOKEN`，官方任务使用 `LZC_API_TOKEN`。
 - `application.oidc_redirect_path` 让微服注册 `/api/auth/oidc/callback/lazycat`。服务从平台环境分别读取 issuer URI、client ID 和每次部署注入的 secret，使用 `SITE_BASE=https://{{ .S.AppDomain }}` 构造回调，按 issuer discovery 的 HTTPS 端点授权和换码。安装向导只配置本地站长恢复凭据。[懒猫 OIDC](https://developer.lazycat.cloud/advanced-oidc.html) · [平台部署变量](https://developer.lazycat.cloud/advanced-envs.html)
 
-[发布配置](.github/lazycat-action.yml) · [GitHub Actions 工作流](.github/workflows/lazycat.yml)
+[发布配置](.github/lazycat-action.yml) · [上游同步](.github/workflows/sync-upstream.yml) · [懒猫打包](.github/workflows/lazycat.yml)

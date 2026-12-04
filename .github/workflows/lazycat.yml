@@ -2,6 +2,7 @@ name: Publish LUNE for LazyCat
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
@@ -10,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify-runtime:
+    if: startsWith(github.ref, 'refs/tags/v')
     outputs:
       changelog: ${{ steps.notes.outputs.changelog }}
     runs-on: ubuntu-24.04
