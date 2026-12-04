@@ -2,18 +2,47 @@ params:
   - id: owner_name
     type: string
     name: Site owner username
-    description: Use this account to manage sources, members and backups.
-    default_value: admin
+    description: Local username for a new site, or the current username of the account to recover.
+    optional: true
+    default_value: ""
   - id: owner_secret
     type: secret
     name: Site owner password
-    description: Save this value for local owner recovery at /login?method=local. Changing it revokes the owner's existing sessions.
-    default_value: "$random(len=32)"
+    description: Leave blank to set up a new site with LazyCat sign-in. For recovery, enter a new password with at least 12 characters.
+    optional: true
+    default_value: ""
+  - id: oidc_setup
+    type: bool
+    name: Set up with LazyCat sign-in
+    description: A LazyCat administrator can set up an empty site and set a local password now or later.
+    optional: true
+    default_value: "true"
+  - id: oidc_owner_binding
+    type: bool
+    name: Allow the owner to link LazyCat sign-in
+    description: The site owner can link or unlink their LazyCat identity in Account settings.
+    optional: true
+    default_value: "true"
+  - id: reset_credential
+    type: bool
+    name: Recover an existing account password
+    description: Apply the username and new password above once to an existing account. The account keeps its role.
+    optional: true
+    default_value: "false"
 locales:
   zh:
     owner_name:
       name: 站长用户名
-      description: 用此账号管理片源、成员和备份。
+      description: 新站点的本地用户名。恢复密码时填写现有账号的当前登录名。
     owner_secret:
       name: 站长密码
-      description: 请在安装时记下此密码，用于在 /login?method=local 恢复站长登录。重新部署时更改此项会使站长的旧会话失效。
+      description: 留空时可用懒猫登录初始化新站点。恢复密码时填写至少 12 字符的新密码。
+    oidc_setup:
+      name: 使用懒猫登录初始化
+      description: 微服管理员可以初始化空站点，可在初始化时或之后设置本地密码。
+    oidc_owner_binding:
+      name: 允许站长绑定懒猫登录
+      description: 站长可以在账号设置里绑定或解绑懒猫账号。
+    reset_credential:
+      name: 恢复已有账号密码
+      description: 使用上面的用户名和新密码对已有账号执行一次恢复。该账号保留原来的角色。
