@@ -14,16 +14,36 @@ UPSTREAM = 'ca-x/lune'
 REPOSITORY = 'lazycat-contrib/lune-lzcapp'
 PACKAGE = Path('package.yml')
 DOCKERFILE = Path('runtime/Dockerfile')
+CACHE_DOCKERFILE = Path('cache/Dockerfile')
+MANIFEST = Path('lzc-manifest.yml')
 VERSION = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 PACKAGE_VERSION = re.compile(r'^version: ([^\n]+)$', re.MULTILINE)
 DIGEST = r'sha256:[0-9a-f]{64}'
+LAZYCAT_IMAGE = r'registry\.lazycat\.cloud/(?:[a-z0-9._-]+/)*[a-z0-9._-]+(?::[\w.-]+)?(?:@' + DIGEST + r')?'
 ARCHIVES = {'lune-linux-amd64.tar.gz', 'lune-linux-arm64.tar.gz'}
 MANIFEST_TYPES = ('application/vnd.oci.image.index.v1+json, '
                   'application/vnd.docker.distribution.manifest.list.v2+json')
 
 
-def invoke(*args):
-    return subprocess.check_output(args, timeout=120)
+def invoke(*args, timeout=120):
+    return subprocess.check_output(args, timeout=timeout)
+
+
+def copy_image(source):
+    copier = Path(os.environ['RUNNER_TEMP']) / 'lune-copy-image'
+    image = invoke(copier, source, timeout=510).decode('ascii').strip()
+    if not re.fullmatch(LAZYCAT_IMAGE, image, re.ASCII):
+        raise ValueError(f'Unexpected LazyCat registry reference for {source}')
+    return image
+
+
+def set_service_image(manifest, service, image):
+    image_line = rf'(^  {re.escape(service)}:\n    image: )[^\n]+$'
+    updated, count = re.subn(image_line, lambda match: match[1] + image, manifest,
+                             flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError(f'Expected one image for the {service} service')
+    return updated
 
 
 def version(value):
@@ -148,9 +168,18 @@ def sync():
             raise ValueError(f'The LazyCat tag {tag} is already in use')
         verify_release_assets(release)
         digest = image_digest(tag)
+        runtime_source = f'ghcr.io/{UPSTREAM}:{candidate}@{digest}'
+        cache_pin = re.fullmatch(rf'FROM (apache/kvrocks:{VERSION}@{DIGEST})\n',
+                                 CACHE_DOCKERFILE.read_text())
+        if not cache_pin:
+            raise ValueError('Expected a versioned and digest-pinned Kvrocks image')
+        manifest = MANIFEST.read_text()
+        manifest = set_service_image(manifest, 'lune', copy_image(runtime_source))
+        manifest = set_service_image(manifest, 'lune-kvrocks', copy_image(cache_pin[1]))
         PACKAGE.write_text(PACKAGE_VERSION.sub(f'version: {candidate}', package))
-        DOCKERFILE.write_text(f'FROM ghcr.io/{UPSTREAM}:{candidate}@{digest}\n')
-        invoke('git', 'add', str(PACKAGE), str(DOCKERFILE))
+        DOCKERFILE.write_text(f'FROM {runtime_source}\n')
+        MANIFEST.write_text(manifest)
+        invoke('git', 'add', str(PACKAGE), str(DOCKERFILE), str(MANIFEST))
         invoke('git', 'commit', '-m', f'Publish LUNE {candidate} for LazyCat')
         invoke('git', 'tag', '-a', tag, '-m', f'LazyCat package for LUNE {candidate}')
         invoke('git', 'push', '--atomic', 'origin', 'HEAD:refs/heads/main', f'refs/tags/{tag}')

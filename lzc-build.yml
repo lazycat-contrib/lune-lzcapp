@@ -3,12 +3,3 @@ deploy_params: lzc-deploy-params.yml
 icon: icon.png
 contentdir: content
 pkgout: dist
-images:
-  lune:
-    dockerfile: runtime/Dockerfile
-    context: runtime
-    builder: local
-  kvrocks:
-    dockerfile: cache/Dockerfile
-    context: cache
-    builder: local

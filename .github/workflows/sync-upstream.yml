@@ -21,14 +21,22 @@ jobs:
   sync:
     if: github.repository == 'lazycat-contrib/lune-lzcapp' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: .github/scripts/copy-image/go.mod
+          cache-dependency-path: .github/scripts/copy-image/go.sum
+      - name: Build the LazyCat image copier
+        working-directory: .github/scripts/copy-image
+        run: go build -mod=readonly -o "$RUNNER_TEMP/lune-copy-image" .
       - name: Verify the stable upstream release and dispatch its LazyCat build
         env:
           GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
           EXPECTED_TAG: ${{ inputs.tag }}
         run: |
           git config user.name 'github-actions[bot]'

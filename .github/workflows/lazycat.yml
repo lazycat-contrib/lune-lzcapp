@@ -43,6 +43,11 @@ jobs:
           [[ "$digest" != eeba3048a5dc08c9c44e95888995d1b6cc34e41b4514a4495aa565c70ec0202a ]]
           cache=$(cat cache/Dockerfile)
           [[ "$cache" =~ ^FROM\ apache/kvrocks:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]]
+          yq -e 'has("images") | not' lzc-build.yml
+          mapfile -t services < <(awk '/^  (lune|lune-kvrocks):$/{getline; print}' lzc-manifest.yml)
+          [[ ${#services[@]} == 2 ]]
+          registry_ref='^    image: registry\.lazycat\.cloud/([a-z0-9._-]+/)*[a-z0-9._-]+(:[a-zA-Z0-9_.-]+)?(@sha256:[0-9a-f]{64})?$'
+          for image in "${services[@]}"; do [[ "$image" =~ $registry_ref ]]; done
       - name: Read the matching upstream Release notes
         id: notes
         env:
@@ -64,7 +69,7 @@ jobs:
       config: .github/lazycat-action.yml
       operation: auto
       changelog: ${{ needs.verify-runtime.outputs.changelog }}
-      toolchains: docker
+      toolchains: none
       versioned-release-asset: true
       keep-alive: false
     secrets:
@@ -99,6 +104,7 @@ jobs:
           curl --proto '=https' --fail --location --silent --show-error --retry 3 \
             --output "$RUNNER_TEMP/$asset" "$expected_url"
           printf '%s  %s\n' "$sha" "$RUNNER_TEMP/$asset" | sha256sum --check
+          [[ $(stat -c %s "$RUNNER_TEMP/$asset") -lt 200000000 ]]
           jq --exit-status --slurp --arg pkg "$package" --arg v "$version" --arg url "$expected_url" --arg sha "$sha" '
             def verified: (.published == true or (.skipped == true and .skipReason == "version-already-online")) and
               .packageId == $pkg and .version == $v and .sha256 == $sha;

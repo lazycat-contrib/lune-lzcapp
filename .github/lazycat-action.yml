@@ -12,14 +12,13 @@ update:
   version_source:
     type: git
 build:
-  toolchains:
-    - kind: docker
   run_buildscript: false
 release:
   github_repository: ca-x/lune
   use_github_release_notes: true
   cleanup:
-    enabled: false
+    enabled: true
+    keep_latest: 10
   store_changelog_format: plain
   changelog_template: |-
     {{if eq .Version "0.1.0" -}}
