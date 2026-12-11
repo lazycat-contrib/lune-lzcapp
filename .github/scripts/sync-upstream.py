@@ -169,13 +169,14 @@ def sync():
         verify_release_assets(release)
         digest = image_digest(tag)
         runtime_source = f'ghcr.io/{UPSTREAM}:{candidate}@{digest}'
-        cache_pin = re.fullmatch(rf'FROM (apache/kvrocks:{VERSION}@{DIGEST})\n',
+        cache_pin = re.fullmatch(rf'FROM apache/kvrocks:{VERSION}@({DIGEST})\n',
                                  CACHE_DOCKERFILE.read_text())
         if not cache_pin:
             raise ValueError('Expected a versioned and digest-pinned Kvrocks image')
         manifest = MANIFEST.read_text()
-        manifest = set_service_image(manifest, 'lune', copy_image(runtime_source))
-        manifest = set_service_image(manifest, 'lune-kvrocks', copy_image(cache_pin[1]))
+        manifest = set_service_image(manifest, 'lune', copy_image(f'ghcr.io/{UPSTREAM}@{digest}'))
+        manifest = set_service_image(manifest, 'lune-kvrocks',
+                                     copy_image(f'docker.io/apache/kvrocks@{cache_pin[1]}'))
         PACKAGE.write_text(PACKAGE_VERSION.sub(f'version: {candidate}', package))
         DOCKERFILE.write_text(f'FROM {runtime_source}\n')
         MANIFEST.write_text(manifest)

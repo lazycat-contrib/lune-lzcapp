@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	lpkgo "github.com/lib-x/lzc-toolkit-go"
 	"github.com/lib-x/lzc-toolkit-go/appstore"
 	"github.com/lib-x/lzc-toolkit-go/auth"
 )
@@ -19,8 +20,16 @@ func copyImage(ctx context.Context, source string) (string, error) {
 		return "", err
 	}
 
+	started := false
+	fmt.Fprintln(os.Stderr, "Requesting LazyCat copy for", source)
 	result, err := client.CopyImage(ctx, appstore.CopyImageRequest{
 		Image: source, Platform: "amd64", Timeout: 8 * time.Minute,
+		OnProgress: func(progress appstore.CopyProgress) {
+			if !started && len(progress.Layers) > 0 {
+				started = true
+				fmt.Fprintln(os.Stderr, "LazyCat reported layers for", source)
+			}
+		},
 	})
 	if err != nil {
 		return "", err
@@ -38,6 +47,10 @@ func main() {
 	}
 	image, err := copyImage(context.Background(), os.Args[1])
 	if err != nil {
+		var apiError *lpkgo.Error
+		if errors.As(err, &apiError) {
+			fmt.Fprintf(os.Stderr, "LazyCat API operation %s, HTTP status %d\n", apiError.Op, apiError.StatusCode)
+		}
 		fmt.Fprintf(os.Stderr, "LazyCat image copy failed for %s: %v\n", os.Args[1], err)
 		os.Exit(1)
 	}
