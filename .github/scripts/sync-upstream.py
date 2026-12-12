@@ -21,6 +21,7 @@ PACKAGE_VERSION = re.compile(r'^version: ([^\n]+)$', re.MULTILINE)
 DIGEST = r'sha256:[0-9a-f]{64}'
 LAZYCAT_IMAGE = r'registry\.lazycat\.cloud/(?:[a-z0-9._-]+/)*[a-z0-9._-]+(?::[\w.-]+)?(?:@' + DIGEST + r')?'
 ARCHIVES = {'lune-linux-amd64.tar.gz', 'lune-linux-arm64.tar.gz'}
+PLUGIN_PAGES = 'lune-plugin-pages.tar.gz'
 MANIFEST_TYPES = ('application/vnd.oci.image.index.v1+json, '
                   'application/vnd.docker.distribution.manifest.list.v2+json')
 
@@ -66,6 +67,8 @@ def latest_release():
 
 def verify_release_assets(release):
     names = ARCHIVES | {'SHA256SUMS'}
+    if any(asset['name'] == PLUGIN_PAGES for asset in release['assets']):
+        names.add(PLUGIN_PAGES)
     assets = [asset for asset in release['assets'] if asset['name'] in names]
     if len(assets) != len(names) or {asset['name'] for asset in assets} != names:
         raise ValueError('Expected the upstream checksums and both Linux archives')
@@ -77,7 +80,7 @@ def verify_release_assets(release):
                   '--pattern', 'SHA256SUMS', '--output', '-')
     if digests['SHA256SUMS'] != 'sha256:' + hashlib.sha256(text).hexdigest():
         raise ValueError('Upstream checksum file differs from its GitHub digest')
-    checksums = {f"{digests[name].removeprefix('sha256:')}  {name}" for name in ARCHIVES}
+    checksums = {f"{digests[name].removeprefix('sha256:')}  {name}" for name in names - {'SHA256SUMS'}}
     if sorted(text.decode('ascii').splitlines()) != sorted(checksums):
         raise ValueError('Upstream archive checksums differ from their GitHub digests')
 
