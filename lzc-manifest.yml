@@ -61,7 +61,7 @@ application:
         });
 services:
   lune:
-    image: registry.lazycat.cloud/czyt/ca-x/lune:3043f63898aa03d3
+    image: registry.lazycat.cloud/czyt/ca-x/lune:c4f9d8fc0ac84743
     run_as: "65532:65532"
     binds:
       - /lzcapp/var:/app/data
