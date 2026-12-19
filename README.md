@@ -1,6 +1,6 @@
 # 月白
 
-月白把自己的影视源、M3U 直播订阅和 Emby 片库放在一个站点。家庭成员可以在手机、平板和电脑上使用各自的账号收藏影片、选集和续播。[上游项目](https://github.com/ca-x/lune)
+月白把自己的影视源、M3U 直播订阅和 Emby 片库放在一个站点。家庭成员可以在手机、平板和电脑上使用各自的账号收藏影片、选集和续播。[上游项目](https://ca-x.github.io/lune-web/)
 
 ![月白桌面端片库](screenshots/desktop-library.png)
 
@@ -40,3 +40,9 @@ SQLite 数据库位于容器 `/app/data/lune.sqlite3`。`/app/data` 绑定到微
 - `application.oidc_redirect_path` 让微服注册 `/api/auth/oidc/callback/lazycat`。服务从平台环境读取 issuer URI、client ID 和 secret，使用 `SITE_BASE=https://{{ .S.AppDomain }}` 构造回调。初始化要求经过 OAuth 校验的 `ADMIN` 组身份，恢复开关默认关闭。 [懒猫 OIDC](https://developer.lazycat.cloud/advanced-oidc.html) · [平台部署变量](https://developer.lazycat.cloud/advanced-envs.html)
 
 [发布配置](.github/lazycat-action.yml) · [上游同步](.github/workflows/sync-upstream.yml) · [懒猫打包](.github/workflows/lazycat.yml)
+
+## [月白客户端](https://ca-x.github.io/lune-web/#clients)
+
+从月白服务端 0.5.14 起，站长可在「站点管理 → 客户端」开启局域网发现，填写微服在家庭网络中的 IPv4 地址并保存。例如微服是 `192.168.1.20`，就填这个地址，不填容器 IP 或懒猫域名。建议在路由器上固定微服地址。先在账号设置里给使用者设置月白本地密码。
+
+在懒猫局域网转发工具里选择月白，添加 UDP 39371 到 UDP 39371 用于发现、TCP 39372 到 TCP 39372 用于访问。四层入口本身不保证物理局域网可达。客户端会主动查找，选择站点后登录。外部端口不同时在客户端「自定义端口」分别填写两个外部端口。跨网段或无法发现时可直接输入 `http://192.168.1.20:39372`。此入口采用 HTTP，请仅在可信局域网开放，不做公网映射。关闭选项可停止接受新连接，原 HTTPS 服务不受影响。

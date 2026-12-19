@@ -4,6 +4,15 @@ application:
   background_task: true
   public_path:
     - /
+  ingress:
+    - protocol: udp
+      port: 39371
+      service: lune
+      description: 月白客户端局域网发现
+    - protocol: tcp
+      port: 39372
+      service: lune
+      description: 月白客户端局域网登录和播放
   upstreams:
     - location: /
       backend: http://lune:3000/
@@ -92,3 +101,4 @@ services:
 usage: |
   全新安装会跳过部署向导。打开月白，由微服管理员通过懒猫登录初始化。站长可在初始化时设置本地密码，也可稍后设置。已有站点沿用数据库里的站长及原密码。
   本地登录入口为 /login?method=local。在「个人资料 → 账号设置 → 外部登录」可管理绑定。需要恢复密码时，在应用的部署参数中填写现有账号的登录名和新密码，临时开启「恢复已有账号密码」。
+  在月白「站点管理 → 客户端」开启局域网发现，填微服的局域网 IPv4 并保存。使用懒猫局域网转发工具将 UDP 39371 和 TCP 39372 分别转给月白。仅限可信局域网，禁止映射到公网。客户端使用月白本地账号登录。

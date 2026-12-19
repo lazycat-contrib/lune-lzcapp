@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 
 
 UPSTREAM = 'ca-x/lune'
+RELEASE_REPO = 'ca-x/lune-web'
 REPOSITORY = 'lazycat-contrib/lune-lzcapp'
 PACKAGE = Path('package.yml')
 DOCKERFILE = Path('runtime/Dockerfile')
@@ -54,7 +55,7 @@ def version(value):
 
 
 def latest_release():
-    release = json.loads(invoke('gh', 'api', f'repos/{UPSTREAM}/releases/latest'))
+    release = json.loads(invoke('gh', 'api', f'repos/{RELEASE_REPO}/releases/latest'))
     tag = release['tag_name']
     if not tag.startswith('v') or release['draft'] or release['prerelease'] or not release['published_at']:
         raise ValueError('Expected a published stable upstream release')
@@ -76,7 +77,7 @@ def verify_release_assets(release):
         if asset['state'] != 'uploaded' or not re.fullmatch(DIGEST, asset['digest'] or ''):
             raise ValueError('An upstream release asset is incomplete')
     digests = {asset['name']: asset['digest'] for asset in assets}
-    text = invoke('gh', 'release', 'download', release['tag_name'], '--repo', UPSTREAM,
+    text = invoke('gh', 'release', 'download', release['tag_name'], '--repo', RELEASE_REPO,
                   '--pattern', 'SHA256SUMS', '--output', '-')
     if digests['SHA256SUMS'] != 'sha256:' + hashlib.sha256(text).hexdigest():
         raise ValueError('Upstream checksum file differs from its GitHub digest')

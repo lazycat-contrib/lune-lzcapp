@@ -3,7 +3,7 @@ version: 0.5.13
 name: 月白
 description: 汇集自己的影视源、直播订阅和 Emby 片库，在手机和电脑之间同步收藏与观看进度。
 min_os_version: 1.6.3
-homepage: https://github.com/ca-x/lune
+homepage: https://ca-x.github.io/lune-web/
 author: ca-x
 license: LicenseRef-LUNE-Commercial
 locales:

@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           version=${GITHUB_REF_NAME#v}
           if [[ "$(cat runtime/Dockerfile)" == "FROM ghcr.io/ca-x/lune:$version@"* ]]; then
-            gh api "repos/ca-x/lune/releases/tags/$GITHUB_REF_NAME" |
+            gh api "repos/ca-x/lune-web/releases/tags/$GITHUB_REF_NAME" |
               jq -er --arg tag "$GITHUB_REF_NAME" 'select(.tag_name == $tag and .draft == false and .prerelease == false) |
                 .body | select(type == "string" and test("[^[:space:]]"))' > "$RUNNER_TEMP/upstream-notes.md"
             delimiter="notes_$(openssl rand -hex 16)"

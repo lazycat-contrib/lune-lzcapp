@@ -14,7 +14,7 @@ update:
 build:
   run_buildscript: false
 release:
-  github_repository: ca-x/lune
+  github_repository: ca-x/lune-web
   use_github_release_notes: true
   cleanup:
     enabled: true
