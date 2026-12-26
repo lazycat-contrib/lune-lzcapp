@@ -1,1 +1,1 @@
-FROM ghcr.io/ca-x/lune:0.5.22@sha256:e2171da447d9fb3dcf0c12f35cda18d9589543bb094b3b46e1f8c1e2e1dbb479
+FROM ghcr.io/ca-x/lune:0.5.23@sha256:c646a44f1f793f150dae8309cd00181099332596fb289e8b2594af95b3eb4b01
