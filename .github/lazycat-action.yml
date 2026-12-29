@@ -10,7 +10,18 @@ update:
   allow_downgrade: false
   sync_license: false
   version_source:
-    type: git
+    type: image
+    image: lune
+images:
+  - id: lune
+    target: service
+    service: lune
+    source: ghcr.io/ca-x/lune
+    channel: stable
+    sort: semver
+    tag_regex: '^[0-9]+[.][0-9]+[.][0-9]+$'
+    delivery:
+      mode: lazycat
 build:
   run_buildscript: false
 release:
@@ -33,6 +44,6 @@ stores:
     resolve_by_name: false
     name: 月白
     summary: 将自己的片源、直播和 Emby 片库接入微服，在手机和电脑上接着看。
-  # The separate official workflow checks pending reviews before submitting this Release asset.
+  # The official job checks pending reviews independently so they never block Miao.
   official:
     enabled: false

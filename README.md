@@ -32,14 +32,14 @@ SQLite 数据库位于容器 `/app/data/lune.sqlite3`。`/app/data` 绑定到微
 
 ## 维护与发布
 
-- 目标为 `linux/amd64`，微服系统最低版本为 1.6.0，以 `65532:65532` 运行服务并映射持久目录属主。
-- 上游完成验收并公开 GitHub 正式版后，`sync-upstream.yml` 每小时检查一次。它核对校验和文件、发行包摘要与 GHCR 双架构镜像摘要，再通过 `LZC_API_TOKEN` 将固定摘要的 LUNE 和 Kvrocks 镜像复制到懒猫镜像仓库。复制成功后，更新 `package.yml`、`runtime/Dockerfile` 与 `lzc-manifest.yml`，推送匹配的 `v<版本>` 标签并启动打包。需要立即同步时，可从默认分支运行 **Sync published LUNE releases**。
-- 单独升级 Kvrocks 时，更新 `cache/Dockerfile` 的版本和 linux/amd64 镜像摘要，将该镜像复制到懒猫镜像仓库并更新 `lzc-manifest.yml` 中的 `lune-kvrocks` 镜像地址。递增 `package.yml` 的版本后推送匹配标签。
-- LPK v2 引用 `registry.lazycat.cloud` 上的镜像。GitHub Release 提供带版本号的 LPK，发布流程保留最近 10 个已发布的 Release，并保护当前发布和 GitHub 标记的 Latest Release。喵喵商店接收 LPK 的公开地址和 SHA256，工作流核对社区回执、公开目录和包体积。官方工作流下载并验证同一份 LPK，在上传前检查审核状态，有待审版本时延后投递。
-- 两店分别核对包 ID、版本与 SHA256，喵喵另核对目录下载地址；官方投递后回读审核状态。审核查询可单独运行 `official-review.yml`。`official-release.yml` 每三小时的第 17 分钟（UTC）自动核对下游 latest、官方待审单、官方上架版本和发布提交上的 SHA256 回执。旧单清空后自动续送同一份 LPK。上传前用开发者凭据按准确包名查询建档状态。平台明确返回缺失时，使用默认分支维护的应用资料、两张桌面和三张手机截图申请建档；已有记录直接提交版本。查到本版在审、已有已送回执或公开目录版本相同或更新时，本轮结束。任务摘要区分待提交、已送审和已上架，也可在默认分支立即手动复核。社区任务使用 `APPSTORE_URL` 和 `APPSTORE_TOKEN`，官方任务使用 `LZC_API_TOKEN`。
+- 只有一个发布入口：[Publish LUNE for LazyCat](https://github.com/lazycat-contrib/lune-lzcapp/actions/workflows/lazycat.yml)。每小时第 23 分钟（UTC）自动运行。手动发布时选择 `main`，点击 **Run workflow** 即可；勾选 `dry-run` 只预览，不写入仓库、创建 Release 或投递商店。
+- `lazycat-github-action@v1` 直接从 `ghcr.io/ca-x/lune` 选择最新的 `X.Y.Z` 稳定版，忽略构建标签和预发布版，禁止降级。它将 `linux/amd64` 镜像复制到懒猫镜像仓库，更新 `package.yml` 和 `lzc-manifest.yml`，构建 LPK 并创建 `v<版本>` 标签及 GitHub Release。无需事先打标签。更新说明取自 `ca-x/lune-web` 对应版本。
+- `lune-kvrocks` 不参与自动升级。升级时同时更新 `cache/Dockerfile` 的版本与 amd64 摘要，以及 `lzc-manifest.yml` 中对应的懒猫镜像地址，随下一版月白发布。
+- GitHub Release 附件名为 `community.lazycat.app.lune-v<版本>.lpk`。保留最近 10 个已发布版本，并保护当前和 Latest Release。喵喵商店使用公开下载地址和 SHA256，工作流核对回执、公开目录和包体积。
+- 同一工作流中的官方投递任务下载并校验同一份 LPK。已有待审版本时只延后官方投递，不影响喵喵；后续运行按最新 Release、公开版本和 SHA256 回执判断是否需要补投，不重复送审。镜像复制和官方投递使用 `LZC_API_TOKEN`，喵喵使用 `APPSTORE_URL` 和 `APPSTORE_TOKEN`。
 - `application.oidc_redirect_path` 让微服注册 `/api/auth/oidc/callback/lazycat`。服务从平台环境读取 issuer URI、client ID 和 secret，使用 `SITE_BASE=https://{{ .S.AppDomain }}` 构造回调。初始化要求经过 OAuth 校验的 `ADMIN` 组身份，恢复开关默认关闭。 [懒猫 OIDC](https://developer.lazycat.cloud/advanced-oidc.html) · [平台部署变量](https://developer.lazycat.cloud/advanced-envs.html)
 
-[发布配置](.github/lazycat-action.yml) · [上游同步](.github/workflows/sync-upstream.yml) · [懒猫打包](.github/workflows/lazycat.yml)
+[发布工作流](.github/workflows/lazycat.yml) · [打包与喵喵配置](.github/lazycat-action.yml) · [官方商店配置](.github/lazycat-official.yml)
 
 ## [月白客户端](https://ca-x.github.io/lune-web/#clients)
 

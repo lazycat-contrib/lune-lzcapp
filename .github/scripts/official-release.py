@@ -149,7 +149,7 @@ def summary(data):
 
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('review', 'inspect', 'record', 'exists'))
+    parser.add_argument('operation', choices=('inspect', 'record', 'exists'))
     args = parser.parse_args()
     if args.operation == 'exists':
         exists = application_exists()
@@ -165,9 +165,6 @@ def run():
         summary({'package': PACKAGE, 'version': tag[1:], 'state': 'submitted', 'sha256': digest})
         return
     review = waiting_review()
-    if args.operation == 'review':
-        summary({'package': PACKAGE, 'historical_application_id': APP_ID, 'pending_version': None, **(review or {})})
-        return
     tag, commit, digest = latest()
     if os.getenv('REQUESTED_TAG') == tag and 'EXPECTED_COMMIT' in os.environ:
         require((commit, digest) == (os.environ['EXPECTED_COMMIT'], os.environ['EXPECTED_DIGEST']),

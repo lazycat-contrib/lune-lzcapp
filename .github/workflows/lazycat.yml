@@ -1,83 +1,45 @@
 name: Publish LUNE for LazyCat
+
 on:
-  push:
-    tags: ["v*"]
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 仅预览版本和镜像变更，不发布
+        type: boolean
+        default: false
+
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
 concurrency:
   group: lune-lazycat-publish
   cancel-in-progress: false
+
 jobs:
-  verify-runtime:
-    if: startsWith(github.ref, 'refs/tags/v')
-    outputs:
-      changelog: ${{ steps.notes.outputs.changelog }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-      - name: Check independent store configurations
-        run: |
-          set -euo pipefail
-          yq -o=json '.stores' .github/lazycat-action.yml |
-            jq -e '.private.enabled == true and .official.enabled == false'
-          yq -o=json '.stores.official' .github/lazycat-official.yml |
-            jq -e '.enabled == true and .create_if_missing == true and .continue_if_newer_version == false and (.application.screenshot_pc_files | length) >= 2 and (.application.screenshot_mobile_files | length) >= 3'
-      - name: Check tag, package and pinned LUNE and Kvrocks images
-        run: |
-          set -euo pipefail
-          version=$(sed -n 's/^version: //p' package.yml)
-          [[ "$GITHUB_REF_NAME" == "v$version" ]]
-          # The historical 0.1.0 image predates the environment-backed OIDC provider.
-          [[ "$version" != 0.1.0 ]]
-          image=$(cat runtime/Dockerfile)
-          pin='^FROM ghcr\.io/ca-x/lune:([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9._-]+)?)@sha256:([0-9a-f]{64})$'
-          [[ "$image" =~ $pin ]]
-          upstream_version=${BASH_REMATCH[1]}
-          digest=${BASH_REMATCH[3]}
-          [[ "$upstream_version" != 0.1.0 ]]
-          [[ "$digest" != f88def1eb540511535c8b9a567a88e4f60f4bed6b94286b03e014b27e64c40cd ]]
-          [[ "$digest" != eeba3048a5dc08c9c44e95888995d1b6cc34e41b4514a4495aa565c70ec0202a ]]
-          cache=$(cat cache/Dockerfile)
-          [[ "$cache" =~ ^FROM\ apache/kvrocks:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]]
-          yq -e 'has("images") | not' lzc-build.yml
-          mapfile -t services < <(awk '/^  (lune|lune-kvrocks):$/{getline; print}' lzc-manifest.yml)
-          [[ ${#services[@]} == 2 ]]
-          registry_ref='^    image: registry\.lazycat\.cloud/([a-z0-9._-]+/)*[a-z0-9._-]+(:[a-zA-Z0-9_.-]+)?(@sha256:[0-9a-f]{64})?$'
-          for image in "${services[@]}"; do [[ "$image" =~ $registry_ref ]]; done
-      - name: Read the matching upstream Release notes
-        id: notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version=${GITHUB_REF_NAME#v}
-          if [[ "$(cat runtime/Dockerfile)" == "FROM ghcr.io/ca-x/lune:$version@"* ]]; then
-            gh api "repos/ca-x/lune-web/releases/tags/$GITHUB_REF_NAME" |
-              jq -er --arg tag "$GITHUB_REF_NAME" 'select(.tag_name == $tag and .draft == false and .prerelease == false) |
-                .body | select(type == "string" and test("[^[:space:]]"))' > "$RUNNER_TEMP/upstream-notes.md"
-            delimiter="notes_$(openssl rand -hex 16)"
-            { echo "changelog<<$delimiter"; cat "$RUNNER_TEMP/upstream-notes.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          fi
   publish:
-    needs: verify-runtime
+    if: github.repository == 'lazycat-contrib/lune-lzcapp' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pull-requests: write
     uses: ca-x/lazycat-github-action/.github/workflows/lazycat.yml@v1
     with:
       config: .github/lazycat-action.yml
       operation: auto
-      changelog: ${{ needs.verify-runtime.outputs.changelog }}
+      dry-run: ${{ inputs.dry-run || false }}
       toolchains: none
       versioned-release-asset: true
       keep-alive: false
     secrets:
+      LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
       APPSTORE_URL: ${{ secrets.APPSTORE_URL }}
       APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+
   verify-community:
     name: Verify community receipt and the public Miao listing
     needs: publish
+    if: ${{ !inputs.dry-run }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -85,18 +47,19 @@ jobs:
       - name: Verify the Release download, the community receipt and the public Miao listing
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
           DOWNLOAD_URL: ${{ needs.publish.outputs.download-url }}
           STORE_RESULTS: ${{ needs.publish.outputs.store-results }}
         run: |
           set -euo pipefail
           package=community.lazycat.app.lune
-          tag=$GITHUB_REF_NAME
-          version=${tag#v}
-          asset="$package-$tag.lpk"
-          expected_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$asset"
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${TAG#v}
+          asset="$package-$TAG.lpk"
+          expected_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset"
           [[ "$DOWNLOAD_URL" == "$expected_url" ]]
-          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
-            jq -er --arg tag "$tag" --arg url "$expected_url" --arg name "$asset" '
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" |
+            jq -er --arg tag "$TAG" --arg url "$expected_url" --arg name "$asset" '
               select(.tag_name == $tag and .draft == false) | .assets[] |
               select(.name == $name and .browser_download_url == $url) | .digest')
           sha=${digest#sha256:}
@@ -124,13 +87,135 @@ jobs:
           done
           echo 'The public Miao listing did not confirm the expected Release asset.' >&2
           exit 1
+
   official:
+    name: Check the review queue and submit the verified Release to LazyCat
+    needs: publish
+    if: ${{ !inputs.dry-run }}
     permissions:
       contents: read
       statuses: write
-    needs: publish
-    uses: ./.github/workflows/official-release.yml
-    with:
-      tag: ${{ github.ref_name }}
-    secrets:
-      LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Read latest Release, waiting review, public version and submission receipt
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          REQUESTED_TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cp .github/scripts/official-release.py "$RUNNER_TEMP/official-release.py"
+          mkdir -p "$RUNNER_TEMP/official-policy"
+          cp -a .github/lazycat-official.yml screenshots "$RUNNER_TEMP/official-policy/"
+          python "$RUNNER_TEMP/official-release.py" inspect
+      - uses: actions/checkout@v7
+        if: steps.plan.outputs.state == 'ready'
+        with:
+          ref: ${{ steps.plan.outputs.commit }}
+          persist-credentials: false
+      - name: Download the exact public Release asset
+        if: steps.plan.outputs.state == 'ready'
+        id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          DIGEST: ${{ steps.plan.outputs.digest }}
+        run: |
+          set -euo pipefail
+          package=community.lazycat.app.lune
+          version=${TAG#v}
+          [[ "$(yq -r .package package.yml)" == "$package" && "$(yq -r .version package.yml)" == "$version" ]]
+          name="$package-$TAG.lpk"
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir dist
+          sha=${DIGEST#sha256:}
+          printf '%s  %s\n' "$sha" "dist/$name" | sha256sum --check
+          printf 'version=%s\npath=dist/%s\nsha=%s\n' "$version" "$name" "$sha" >> "$GITHUB_OUTPUT"
+          delimiter="notes_$(openssl rand -hex 16)"
+          {
+            echo "changelog<<$delimiter"
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -er '.body | select(type == "string" and length > 0)'
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+      - name: Recheck latest Release and queue before upload
+        if: steps.plan.outputs.state == 'ready'
+        id: recheck
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          REQUESTED_TAG: ${{ steps.plan.outputs.tag }}
+          EXPECTED_COMMIT: ${{ steps.plan.outputs.commit }}
+          EXPECTED_DIGEST: ${{ steps.plan.outputs.digest }}
+        run: python "$RUNNER_TEMP/official-release.py" inspect
+      - name: Check developer registration for the exact package
+        id: registration
+        if: steps.recheck.outputs.state == 'ready'
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+        run: python "$RUNNER_TEMP/official-release.py" exists
+      - name: Apply approved official metadata and screenshots
+        if: steps.registration.outcome == 'success'
+        env:
+          EXISTS: ${{ steps.registration.outputs.exists }}
+        run: |
+          set -euo pipefail
+          policy="$RUNNER_TEMP/official-policy/lazycat-official.yml"
+          case "$EXISTS" in
+            false) cp "$policy" .github/lazycat-official-run.yml
+                   cp -a "$RUNNER_TEMP/official-policy/screenshots/." screenshots/ ;;
+            true) yq '.stores.official.create_if_missing = false | del(.stores.official.application)' "$policy" > .github/lazycat-official-run.yml ;;
+            *) exit 1 ;;
+          esac
+      - name: Submit the verified LPK
+        if: steps.recheck.outputs.state == 'ready'
+        id: official
+        uses: ca-x/lazycat-github-action@v1
+        env:
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          LAZYCAT_GUARD_OFFICIAL_REVIEW: 'true'
+        with:
+          operation: publish-official
+          config: .github/lazycat-official-run.yml
+          version: ${{ steps.asset.outputs.version }}
+          lpk-path: ${{ steps.asset.outputs.path }}
+          sha256: ${{ steps.asset.outputs.sha }}
+          changelog: ${{ steps.asset.outputs.changelog }}
+      - name: Verify and retain the official submission receipt
+        if: steps.official.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          DIGEST: ${{ steps.plan.outputs.digest }}
+          PENDING: ${{ steps.official.outputs.official-review-pending }}
+          REVIEW_VERSION: ${{ steps.official.outputs.official-review-version }}
+          RESULTS: ${{ steps.official.outputs.store-results }}
+        run: |
+          set -euo pipefail
+          if [[ "$PENDING" == true ]]; then
+            printf 'Upload paused for review of %s.\n' "$REVIEW_VERSION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          outcome=$(jq -er --arg pkg community.lazycat.app.lune --arg v "${TAG#v}" --arg sha "${DIGEST#sha256:}" '
+            .official | select(.packageId == $pkg and .version == $v and .sha256 == $sha) |
+            if .published == true then "submitted"
+            elif .skipped == true and .skipReason == "version-already-online" and .onlineVersion == $v then "online"
+            elif .skipped == true and .skipReason == "online-version-newer" then "newer-online"
+            else error("Unconfirmed official receipt") end' <<< "$RESULTS")
+          if [[ "$outcome" == submitted ]]; then
+            python "$RUNNER_TEMP/official-release.py" record
+          else
+            printf 'Official catalog result for %s: %s.\n' "$TAG" "$outcome" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Read the official state after the upload attempt
+        if: ${{ !cancelled() && (steps.official.outcome == 'success' || steps.official.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LZC_API_TOKEN: ${{ secrets.LZC_API_TOKEN }}
+          REQUESTED_TAG: ${{ steps.plan.outputs.tag }}
+        run: python "$RUNNER_TEMP/official-release.py" inspect
