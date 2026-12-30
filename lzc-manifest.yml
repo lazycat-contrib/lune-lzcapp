@@ -70,8 +70,8 @@ application:
         });
 services:
   lune:
-    # upstream: ghcr.io/ca-x/lune:0.5.34
-    image: registry.lazycat.cloud/czyt/ca-x/lune:ea8ba70b84b3ce27
+    # upstream: ghcr.io/ca-x/lune:0.5.35
+    image: registry.lazycat.cloud/czyt/ca-x/lune:aa0a171e31288463
     run_as: "65532:65532"
     binds:
       - /lzcapp/var:/app/data
